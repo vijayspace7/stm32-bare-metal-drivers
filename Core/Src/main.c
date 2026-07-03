@@ -1,35 +1,16 @@
 /**
  * @file    main.c
- * @brief   Bare-metal I2C driver for ADXL345 accelerometer on STM32F407G-DISC1
- *
- * Hardware Connections:
- *   STM32F407G-DISC1       ADXL345 Breakout
- *   ─────────────────      ────────────────
- *   3.3V             ───── VCC
- *   GND              ───── GND
- *   PB6 (SCL)        ───── SCL
- *   PB7 (SDA)        ───── SDA
- *   GND              ───── SDO  (sets I2C address to 0x53)
- *   GND              ───── CS   (enables I2C mode)
- *
- * I2C Configuration:
- *   - I2C1, Standard Mode, 100kHz
- *   - APB1 Clock: 16MHz (HSI default)
- *   - No HAL, pure register-level programming
- *
- * Author : Vijay Teja Uppalapati
+ * @brief   Bare-metal I2C driver for ADXL345 on STM32F407G-DISC1
+ * Author:  Vijay Teja Uppalapati
  */
 
 #include "stm32f4xx.h"
-#include <stdlib.h>
 
-/* ─────────────────────────────────────────────────────────
- * ADXL345 I2C ADDRESS AND REGISTER MAP
- * ───────────────────────────────────────────────────────── */
+/* ── ADXL345 ADDRESS AND REGISTERS ─────────────────────── */
 
 #define ADXL345_ADDR        0x53
-#define ADXL345_WRITE       (ADXL345_ADDR << 1)        // 0xA6
-#define ADXL345_READ        ((ADXL345_ADDR << 1) | 1)  // 0xA7
+#define ADXL345_WRITE       (ADXL345_ADDR << 1)
+#define ADXL345_READ        ((ADXL345_ADDR << 1) | 1)
 
 #define REG_DEVID           0x00
 #define REG_BW_RATE         0x2C
@@ -42,16 +23,7 @@
 #define REG_DATAZ0          0x36
 #define REG_DATAZ1          0x37
 
-/* ─────────────────────────────────────────────────────────
- * THRESHOLD
- * ───────────────────────────────────────────────────────── */
-
-#define VIBRATION_THRESHOLD 400
-
-
-/* ─────────────────────────────────────────────────────────
- * I2C HELPER FUNCTIONS
- * ───────────────────────────────────────────────────────── */
+/* ── I2C HELPER FUNCTIONS ───────────────────────────────── */
 
 void I2C_Start(void)
 {
@@ -92,10 +64,7 @@ void I2C_Stop(void)
     I2C1->CR1 |= (1 << 9);
 }
 
-
-/* ─────────────────────────────────────────────────────────
- * ADXL345 SENSOR FUNCTIONS
- * ───────────────────────────────────────────────────────── */
+/* ── ADXL345 DRIVER FUNCTIONS ───────────────────────────── */
 
 void ADXL345_WriteRegister(uint8_t reg, uint8_t value)
 {
@@ -121,21 +90,19 @@ uint8_t ADXL345_ReadRegister(uint8_t reg)
 
 void ADXL345_Init(void)
 {
-    ADXL345_WriteRegister(REG_BW_RATE,     0x0A);  // 100Hz data rate
-    ADXL345_WriteRegister(REG_DATA_FORMAT, 0x08);  // Full resolution, +-2g
-    ADXL345_WriteRegister(REG_POWER_CTL,   0x08);  // Wake up, start measuring
+    ADXL345_WriteRegister(REG_BW_RATE,     0x0A);
+    ADXL345_WriteRegister(REG_DATA_FORMAT, 0x08);
+    ADXL345_WriteRegister(REG_POWER_CTL,   0x08);
 }
 
 uint8_t ADXL345_CheckID(void)
 {
-    return ADXL345_ReadRegister(REG_DEVID);         // Should return 0xE5
+    return ADXL345_ReadRegister(REG_DEVID);
 }
 
 void ADXL345_ReadXYZ(int16_t *x, int16_t *y, int16_t *z)
 {
-    uint8_t x_low, x_high;
-    uint8_t y_low, y_high;
-    uint8_t z_low, z_high;
+    uint8_t x_low, x_high, y_low, y_high, z_low, z_high;
 
     x_low  = ADXL345_ReadRegister(REG_DATAX0);
     x_high = ADXL345_ReadRegister(REG_DATAX1);
@@ -149,81 +116,42 @@ void ADXL345_ReadXYZ(int16_t *x, int16_t *y, int16_t *z)
     *z = (int16_t)((z_high << 8) | z_low);
 }
 
-
-/* ─────────────────────────────────────────────────────────
- * LED FUNCTIONS
- * PD12 = Green, PD13 = Orange, PD14 = Red, PD15 = Blue
- * ───────────────────────────────────────────────────────── */
-
-void LED_Init(void)
-{
-    RCC->AHB1ENR |= (1 << 3);
-    GPIOD->MODER &= ~((3<<24)|(3<<26)|(3<<28)|(3<<30));
-    GPIOD->MODER |=  ((1<<24)|(1<<26)|(1<<28)|(1<<30));
-}
-
-void LED_Green_ON(void)  { GPIOD->ODR |=  (1 << 12); }
-void LED_Green_OFF(void) { GPIOD->ODR &= ~(1 << 12); }
-void LED_Red_ON(void)    { GPIOD->ODR |=  (1 << 14); }
-void LED_Red_OFF(void)   { GPIOD->ODR &= ~(1 << 14); }
-
-
-/* ─────────────────────────────────────────────────────────
- * MAIN
- * ───────────────────────────────────────────────────────── */
+/* ── MAIN ───────────────────────────────────────────────── */
 
 int main(void)
 {
-    /* ── Enable Clocks ─────────────────────────────────── */
-    RCC->AHB1ENR |= (1 << 1);              // GPIOB
-    RCC->APB1ENR |= (1 << 21);             // I2C1
+    // Enable clocks
+    RCC->AHB1ENR |= (1 << 1);
+    RCC->APB1ENR |= (1 << 21);
 
-    /* ── Configure PB6 (SCL) and PB7 (SDA) ────────────── */
+    // GPIO configuration
     GPIOB->MODER  &= ~((3 << 12) | (3 << 14));
-    GPIOB->MODER  |=  ((2 << 12) | (2 << 14));  // Alternate Function
-    GPIOB->OTYPER |=  (1 << 6) | (1 << 7);      // Open-Drain
-    GPIOB->OSPEEDR|=  (3 << 12) | (3 << 14);    // High Speed
+    GPIOB->MODER  |=  ((2 << 12) | (2 << 14));
+    GPIOB->OTYPER |=  (1 << 6) | (1 << 7);
+    GPIOB->OSPEEDR|=  (3 << 12) | (3 << 14);
     GPIOB->PUPDR  &= ~((3 << 12) | (3 << 14));
-    GPIOB->PUPDR  |=  ((1 << 12) | (1 << 14));  // Pull-up
+    GPIOB->PUPDR  |=  ((1 << 12) | (1 << 14));
     GPIOB->AFR[0] &= ~((0xF << 24) | (0xF << 28));
-    GPIOB->AFR[0] |=  ((4   << 24) | (4   << 28)); // AF4 = I2C1
+    GPIOB->AFR[0] |=  ((4   << 24) | (4   << 28));
 
-    /* ── Configure I2C1 ────────────────────────────────── */
-    I2C1->CR1  |=  (1 << 15);              // Software reset
-    I2C1->CR1  &= ~(1 << 15);              // Release reset
-    I2C1->CR2  |=  (16 << 0);              // APB1 = 16MHz
-    I2C1->CCR   =  80;                      // 100kHz SCL
-    I2C1->TRISE =  17;                      // Max rise time
-    I2C1->CR1  |=  (1 << 0);               // Enable I2C1
+    // I2C1 configuration
+    I2C1->CR1  |=  (1 << 15);
+    I2C1->CR1  &= ~(1 << 15);
+    I2C1->CR2  |=  (16 << 0);
+    I2C1->CCR   =  80;
+    I2C1->TRISE =  17;
+    I2C1->CR1  |=  (1 << 0);
 
-    /* ── Initialize ────────────────────────────────────── */
-    LED_Init();
+    // Initialize sensor
     ADXL345_Init();
 
-    uint8_t  device_id = ADXL345_CheckID();    // Verify 0xE5
-    int16_t  x, y, z;
-    int16_t  magnitude;
+    // Variables
+    uint8_t device_id = ADXL345_CheckID();   // Should be 0xE5
+    int16_t x, y, z;
 
-    LED_Green_ON();                             // System healthy
-
-    /* ── Main Loop ─────────────────────────────────────── */
     while(1)
     {
         ADXL345_ReadXYZ(&x, &y, &z);
-
-        magnitude = abs(x) + abs(y) + abs(z);
-
-        if(magnitude > VIBRATION_THRESHOLD)
-        {
-            LED_Red_ON();
-            LED_Green_OFF();
-        }
-        else
-        {
-            LED_Green_ON();
-            LED_Red_OFF();
-        }
-
         for(volatile int i = 0; i < 1600000; i++);
     }
 }
